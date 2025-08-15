@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Socket.IO Connection Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; }
+        .log { background-color: #f4f4f4; padding: 10px; margin: 10px 0; border-left: 4px solid #007cba; }
+        .error { border-left-color: #dc3545; }
+        .success { border-left-color: #28a745; }
+        .warning { border-left-color: #ffc107; }
+    </style>
+</head>
+<body>
+    <h1>Socket.IO Connection Test</h1>
+    <div id="logs"></div>
+    <button id="test-emit">Test Emit</button>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script>
+        function log(message, type = 'log') {
+            console.log(message);
+            const logDiv = document.getElementById('logs');
+            const entry = document.createElement('div');
+            entry.className = `log ${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        // Get token from cookies
+        const tokenCookie = document.cookie.split('; ').find(row => row.startsWith('jwt_token='));
+        const token = tokenCookie ? tokenCookie.split('=')[1] : null;
+
+        log(`Token found: ${token ? 'YES' : 'NO'}${token ? ` (${token.substring(0, 20)}...)` : ''}`, token ? 'success' : 'error');
+
+        if (!token) {
+            log('No JWT token found. Please log in first.', 'error');
+        } else {
+            log('Initializing Socket.IO connection...', 'warning');
+            
+            const socket = io({
+                auth: { token: token }
+            });
+
+            socket.on('connect', () => {
+                log('✅ Socket.IO connected successfully!', 'success');
+                log(`Socket ID: ${socket.id}`, 'success');
+            });
+
+            socket.on('disconnect', (reason) => {
+                log(`❌ Socket.IO disconnected: ${reason}`, 'error');
+            });
+
+            socket.on('connect_error', (error) => {
+                log(`🚨 Socket.IO connection error: ${error}`, 'error');
+            });
+
+            socket.on('error', (data) => {
+                log(`Server error: ${data.message}`, 'error');
+            });
+
+            // Test emit button
+            document.getElementById('test-emit').addEventListener('click', () => {
+                log('Testing emit...', 'warning');
+                socket.emit('get_user_info');
+            });
+
+            socket.on('user_info', (data) => {
+                log(`User info received: ${JSON.stringify(data)}`, 'success');
+            });
+
+            // Connection timeout
+            setTimeout(() => {
+                if (!socket.connected) {
+                    log('Connection timeout - Socket.IO failed to connect after 5 seconds', 'error');
+                }
+            }, 5000);
+        }
+    </script>
+</body>
+</html>

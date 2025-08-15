@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mafia Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}">
+    <style>
+        /* Custom mobile-friendly styles */
+        .touch-button {
+            touch-action: manipulation;
+            min-height: 44px;
+        }
+        .player-card {
+            touch-action: manipulation;
+        }
+        /* Prevent text selection on mobile */
+        .no-select {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        /* Custom scrollbar for chat */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #374151;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #6B7280;
+            border-radius: 3px;
+        }
+        /* Text truncation classes */
+        .truncate-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
+        }
+        .player-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Mobile Chat Toggle Button -->
+    <button id="mobile-chat-toggle" class="fixed top-4 right-4 z-50 md:hidden bg-blue-600 text-white p-3 rounded-full shadow-lg">
+        💬
+    </button>
+    
+    <div class="container mx-auto p-2 sm:p-4 max-w-7xl">
+        <!-- Enhanced Game Header with Status Indicators -->
+        <div class="bg-gradient-to-r from-gray-800 to-gray-700 rounded-lg p-4 mb-4 shadow-lg">
+            <h1 class="text-2xl sm:text-4xl font-bold text-center mb-2">🎮 Game: {{ code }}</h1>
+            
+            <!-- Player Name Display -->
+            <div class="text-center mb-3">
+                <div class="inline-block bg-blue-900 bg-opacity-50 px-4 py-2 rounded-lg">
+                    <span class="text-sm text-blue-300">Playing as:</span>
+                    <span class="text-lg font-bold text-white ml-2" id="current-player-name">{{ current_user.email.split('@')[0] if current_user.email else 'Loading...' }}</span>
+                </div>
+            </div>
+            
+            <!-- Prominent Game Status Indicators -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center mb-4">
+                <div class="bg-gray-900 rounded-lg p-2">
+                    <div class="text-lg font-bold text-blue-400" id="game-phase-indicator">Lobby</div>
+                    <div class="text-xs text-gray-400">Phase</div>
+                </div>
+                <div class="bg-gray-900 rounded-lg p-2">
+                    <div class="text-lg font-bold text-green-400" id="day-number-indicator">--</div>
+                    <div class="text-xs text-gray-400">Day</div>
+                </div>
+                <div class="bg-gray-900 rounded-lg p-2">
+                    <div class="text-lg font-bold text-purple-400" id="your-role-indicator">--</div>
+                    <div class="text-xs text-gray-400">Role</div>
+                </div>
+                <div class="bg-gray-900 rounded-lg p-2">
+                    <div class="text-lg font-bold text-red-400" id="player-status-indicator">Alive</div>
+                    <div class="text-xs text-gray-400">Status</div>
+                </div>
+                <div class="bg-gray-900 rounded-lg p-2">
+                    <div class="text-lg font-bold text-yellow-400" id="timer-indicator">--:--</div>
+                    <div class="text-xs text-gray-400">Timer</div>
+                </div>
+            </div>
+            
+            <!-- Current Votes and Role Actions Section -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <!-- Current Votes -->
+                <div class="bg-gray-900 rounded-lg p-4">
+                    <h3 class="text-lg font-bold text-red-400 mb-3 flex items-center">
+                        <span class="mr-2">🗳️</span>Current Votes
+                    </h3>
+                    <div id="vote-list-enhanced" class="space-y-2">
+                        <p class="text-sm text-gray-400">No votes cast</p>
+                    </div>
+                    <div id="vote-summary" class="mt-3 pt-3 border-t border-gray-700">
+                        <div class="text-sm text-gray-300">
+                            <span>Total Votes: <span id="total-votes" class="text-yellow-400 font-bold">0</span></span>
+                            <span class="ml-4">Players Left: <span id="alive-count" class="text-green-400 font-bold">0</span></span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Role Actions -->
+                <div id="role-info-enhanced" class="bg-gray-900 rounded-lg p-4" style="display: none;">
+                    <h3 class="text-lg font-bold text-purple-400 mb-3 flex items-center">
+                        <span class="mr-2">⚡</span>Role Actions
+                    </h3>
+                    <div id="role-actions-enhanced" class="text-sm">
+                        <!-- Role-specific content will be inserted here -->
+                    </div>
+                    <!-- Investigation Results -->
+                    <div id="investigation-results-enhanced" class="mt-4" style="display: none;">
+                        <h4 class="text-sm font-bold text-purple-300 mb-2">🔍 Investigation Results:</h4>
+                        <div id="investigation-list-enhanced" class="space-y-1">
+                            <!-- Investigation results will be added here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Admin Controls - Responsive -->
+        <div id="admin-controls" class="flex flex-wrap justify-center mt-2 gap-2 sm:gap-4" style="display: none;">
+            <button id="start-game" class="touch-button px-3 py-2 sm:px-4 sm:py-2 font-bold text-white bg-green-600 rounded-md hover:bg-green-700 text-sm sm:text-base">Start Game</button>
+            <button id="restart-game" class="touch-button px-3 py-2 sm:px-4 sm:py-2 font-bold text-white bg-yellow-600 rounded-md hover:bg-yellow-700 text-sm sm:text-base" style="display: none;">Restart</button>
+            <button id="settings-btn" class="touch-button px-3 py-2 sm:px-4 sm:py-2 font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700 text-sm sm:text-base">Settings</button>
+            <button id="close-room" class="touch-button px-3 py-2 sm:px-4 sm:py-2 font-bold text-white bg-red-600 rounded-md hover:bg-red-700 text-sm sm:text-base">Close</button>
+        </div>
+        
+        <!-- Exit Button for Non-Admin Players -->
+        <div id="exit-controls" class="flex justify-center mt-2" style="display: none;">
+            <button id="exit-game" class="touch-button px-3 py-2 sm:px-4 sm:py-2 font-bold text-white bg-gray-600 rounded-md hover:bg-gray-700 text-sm sm:text-base">🚪 Exit Game</button>
+        </div>
+        
+        <div class="text-center mt-2">
+            <p id="player-status" class="text-base sm:text-lg"></p>
+        </div>
+        
+        <!-- Main Layout - Mobile First -->
+        <div class="mt-4 space-y-4 lg:grid lg:grid-cols-3 lg:gap-6 lg:space-y-0">
+            <!-- Player Grid - Full width on mobile, 2/3 on desktop -->
+            <div class="lg:col-span-2">
+                <div id="player-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2 sm:gap-4">
+                    {% for player in players %}
+                    <div id="player-{{ player.name }}" class="player-card p-3 sm:p-4 bg-gray-800 rounded-lg shadow-md no-select relative">
+                        <!-- Admin Three-dots menu -->
+                        <div class="admin-menu absolute top-2 right-2" style="display: none;">
+                            <button class="menu-toggle p-1 rounded hover:bg-gray-700 text-gray-400 hover:text-white" data-player="{{ player.name }}">
+                                ⋯
+                            </button>
+                            <div class="menu-dropdown absolute right-0 top-8 bg-gray-700 rounded shadow-lg z-10 min-w-28" style="display: none;">
+                                <button class="kick-player w-full text-left px-3 py-2 text-sm hover:bg-gray-600 text-yellow-400" data-player="{{ player.name }}">🚫 Kick</button>
+                                <button class="ban-player w-full text-left px-3 py-2 text-sm hover:bg-gray-600 text-red-400" data-player="{{ player.name }}">🔨 Ban</button>
+                            </div>
+                        </div>
+                        
+                        <h3 class="player-name text-base sm:text-lg font-bold mb-1 sm:mb-2 pr-8" title="{{ player.name }}" style="color: {{ player.color if player.color else '#ffffff' }}">{{ player.name.split('@')[0] if '@' in player.name else player.name }}</h3>
+                        <p class="text-sm sm:text-base mb-1">Role: <span class="role">???</span></p>
+                        <p class="text-sm sm:text-base mb-2 sm:mb-3">Votes: <span class="votes">0</span></p>
+                        <button class="vote-btn touch-button w-full px-2 py-2 sm:px-4 sm:py-2 font-bold text-white bg-red-600 rounded-md hover:bg-red-700 text-sm sm:text-base mb-1" data-player="{{ player.name }}">Vote</button>
+                        <button class="investigate-btn touch-button w-full px-2 py-1 sm:px-4 sm:py-2 font-bold text-white bg-purple-600 rounded-md hover:bg-purple-700 text-xs sm:text-sm" data-player="{{ player.name }}" style="display: none;">🔍 Investigate</button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <!-- Chat Section -->
+            <div class="lg:col-span-1">
+                <!-- Mobile Chat Panel -->
+                <div id="mobile-chat-panel" class="fixed inset-0 bg-black bg-opacity-75 z-40 md:hidden" style="display: none;">
+                    <div id="mobile-chat-container" class="fixed left-0 right-0 bg-gray-800 rounded-t-lg flex flex-col" style="bottom: 0; max-height: 70vh; min-height: 300px;">
+                        <div class="flex justify-between items-center p-4 border-b border-gray-600 flex-shrink-0">
+                            <h2 class="text-xl font-bold">💬 Chat</h2>
+                            <button id="close-mobile-chat" class="text-white p-2">✕</button>
+                        </div>
+                        <div id="mobile-chat-box" class="flex-1 overflow-y-auto p-3 custom-scrollbar" style="min-height: 200px;">
+                            <!-- Chat messages will be mirrored here -->
+                        </div>
+                        <div class="p-3 border-t border-gray-600 flex-shrink-0">
+                            <div class="flex space-x-2">
+                                <input type="text" id="mobile-chat-input" placeholder="Type your message..." class="flex-1 px-3 py-2 text-black rounded-md">
+                                <button id="mobile-send-chat" class="px-4 py-2 font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700">💬</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Desktop Chat -->
+                <div class="hidden md:block p-3 sm:p-4 mt-4 bg-gray-800 rounded-lg shadow-md">
+                    <h2 class="text-xl sm:text-2xl font-bold mb-3">Chat</h2>
+                    <div id="chat-box" class="h-48 sm:h-64 overflow-y-auto custom-scrollbar">
+                        <!-- Chat messages will appear here -->
+                    </div>
+                    <div class="mt-3 sm:mt-4">
+                        <input type="text" id="chat-input" placeholder="Type your message..." class="touch-button w-full px-3 py-2 text-black rounded-md text-sm sm:text-base">
+                        <button id="send-chat" class="touch-button w-full px-4 py-2 mt-2 font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700 text-sm sm:text-base">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center modal" style="display: none;">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-xl max-w-sm w-full mx-4 modal-content">
+            <h2 class="text-2xl font-bold text-center mb-4">Game Settings</h2>
+            <div class="mb-4">
+                <label for="modal-min-players" class="block text-sm font-medium mb-2">Minimum Players</label>
+                <input type="number" id="modal-min-players" class="w-full px-3 py-2 text-black rounded-md" min="3">
+            </div>
+            <div class="mb-4">
+                <label for="modal-max-players" class="block text-sm font-medium mb-2">Maximum Players</label>
+                <input type="number" id="modal-max-players" class="w-full px-3 py-2 text-black rounded-md" min="4">
+            </div>
+            <div class="mb-4">
+                <label for="modal-round-time" class="block text-sm font-medium mb-2">Round Time (seconds)</label>
+                <input type="number" id="modal-round-time" class="w-full px-3 py-2 text-black rounded-md" min="30">
+            </div>
+            <div class="mb-4">
+                <label for="modal-break-time" class="block text-sm font-medium mb-2">Break Time (seconds)</label>
+                <input type="number" id="modal-break-time" class="w-full px-3 py-2 text-black rounded-md" min="5">
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-2">Room Visibility</label>
+                <div class="flex items-center space-x-4">
+                    <label class="flex items-center">
+                        <input type="radio" name="modal-room-visibility" id="modal-public-room" value="true" class="mr-2">
+                        <span class="text-sm">Public (discoverable)</span>
+                    </label>
+                    <label class="flex items-center">
+                        <input type="radio" name="modal-room-visibility" id="modal-private-room" value="false" class="mr-2">
+                        <span class="text-sm">Private (code only)</span>
+                    </label>
+                </div>
+                <p class="text-xs text-gray-400 mt-1">Public rooms appear in the lobby for others to join</p>
+            </div>
+            <div class="flex space-x-4">
+                <button id="save-settings" class="flex-1 px-4 py-2 font-bold text-white bg-blue-600 rounded-md hover:bg-blue-700">Save</button>
+                <button id="cancel-settings" class="flex-1 px-4 py-2 font-bold text-white bg-gray-600 rounded-md hover:bg-gray-700">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', (event) => {
+            const tokenCookie = document.cookie.split('; ').find(row => row.startsWith('jwt_token='));
+            if (!tokenCookie) {
+                window.location.href = '/login';
+                return;
+            }
+            const token = tokenCookie.split('=')[1];
+            const code = "{{ code }}";
+            let isAdmin = false;
+            let currentGameSettings = { min_players: 3, max_players: 10, round_time: 300, break_time: 10, is_public: true }; // Store current settings
+
+            console.log('Initializing Socket.IO connection...');
+            console.log('Token:', token ? token.substring(0, 20) + '...' : 'No token');
+            
+            const socket = io({
+                auth: { token: token }
+            });
+            
+            // Add Socket.IO event debugging
+            socket.on('connect', () => {
+                console.log('✅ Socket.IO connected successfully!', socket.id);
+                // Join the game room when connected
+                console.log('Joining room:', code);
+                socket.emit('join_room', { code: code });
+            });
+            
+            socket.on('disconnect', (reason) => {
+                console.log('❌ Socket.IO disconnected:', reason);
+            });
+            
+            socket.on('connect_error', (error) => {
+                console.error('🚨 Socket.IO connection error:', error);
+            });
+            
+            // Utility function to extract username from email
+            function getDisplayName(name) {
+                if (name.includes('@')) {
+                    return name.split('@')[0];
+                }
+                return name;
+            }
+            
+            // Mobile chat functionality
+            document.getElementById('mobile-chat-toggle').addEventListener('click', () => {
+                document.getElementById('mobile-chat-panel').style.display = 'block';
+                // Sync mobile chat with desktop chat
+                syncMobileChatWithDesktop();
+            });
+            
+            document.getElementById('close-mobile-chat').addEventListener('click', () => {
+                document.getElementById('mobile-chat-panel').style.display = 'none';
+            });
+            
+            // Mobile chat send functionality
+            document.getElementById('mobile-send-chat').addEventListener('click', sendMobileMessage);
+            document.getElementById('mobile-chat-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMobileMessage();
+                }
+            });
+            
+            // Handle mobile keyboard visibility for better UX
+            let originalViewportHeight = window.innerHeight;
+            
+            // Adjust chat height when keyboard appears/disappears
+            function handleViewportChange() {
+                const currentHeight = window.innerHeight;
+                const chatContainer = document.getElementById('mobile-chat-container');
+                const chatPanel = document.getElementById('mobile-chat-panel');
+                
+                if (chatPanel.style.display === 'block' && chatContainer) {
+                    // Keyboard is probably visible if height is significantly reduced
+                    if (currentHeight < originalViewportHeight * 0.75) {
+                        // Keyboard is visible - make chat smaller and adjust position
+                        chatContainer.style.maxHeight = Math.min(currentHeight * 0.4, 300) + 'px';
+                        chatContainer.style.minHeight = '250px';
+                    } else {
+                        // Keyboard is hidden - restore normal size
+                        chatContainer.style.maxHeight = '70vh';
+                        chatContainer.style.minHeight = '300px';
+                    }
+                }
+            }
+            
+            // Listen for viewport changes (keyboard show/hide)
+            window.addEventListener('resize', handleViewportChange);
+            
+            // Update original height when orientation changes
+            window.addEventListener('orientationchange', () => {
+                setTimeout(() => {
+                    originalViewportHeight = window.innerHeight;
+                    handleViewportChange();
+                }, 500);
+            });
+            
+            // Focus handling for mobile input
+            document.getElementById('mobile-chat-input').addEventListener('focus', () => {
+                setTimeout(() => {
+                    handleViewportChange();
+                    // Scroll to bottom of chat when input is focused
+                    const mobileChat = document.getElementById('mobile-chat-box');
+                    if (mobileChat) {
+                        mobileChat.scrollTop = mobileChat.scrollHeight;
+                    }
+                }, 300); // Wait for keyboard animation
+            });
+            
+            document.getElementById('mobile-chat-input').addEventListener('blur', () => {
+                setTimeout(handleViewportChange, 300);
+            });
+            
+            function sendMobileMessage() {
+                const chatInput = document.getElementById('mobile-chat-input');
+                const message = chatInput.value.trim();
+                if (message) {
+                    socket.emit('send_message', { code: code, message: message });
+                    chatInput.value = '';
+                }
+            }
+            
+            function syncMobileChatWithDesktop() {
+                const desktopChat = document.getElementById('chat-box');
+                const mobileChat = document.getElementById('mobile-chat-box');
+                mobileChat.innerHTML = desktopChat.innerHTML;
+                mobileChat.scrollTop = mobileChat.scrollHeight;
+            }
+
+            // Join the game room when page loads (handled in main connect handler)
+
+            // Handle connection errors
+            socket.on('connect_error', (err) => {
+                console.error('Connection error:', err);
+                toast.error('Connection failed. Please refresh the page.');
+            });
+
+            // Receive current players when joining room
+            socket.on('current_players', (data) => {
+                console.log('Current players:', data.players);
+                console.log('Current user:', data.current_user);
+                updatePlayerGrid(data.players);
+                
+                // Load game settings if available
+                if (data.game_settings) {
+                    currentGameSettings.min_players = data.game_settings.min_players;
+                    currentGameSettings.max_players = data.game_settings.max_players || 10;
+                    currentGameSettings.round_time = data.game_settings.round_time;
+                    currentGameSettings.break_time = data.game_settings.break_time || 10;
+                    currentGameSettings.is_public = data.game_settings.is_public !== undefined ? data.game_settings.is_public : true;
+                }
+                
+                // Load chat history
+                if (data.chat_history && data.chat_history.length > 0) {
+                    data.chat_history.forEach(msg => {
+                        addChatMessage(msg.name, msg.message, msg.timestamp, msg.color);
+                    });
+                }
+                
+                // Update game indicators with comprehensive status
+                if (data.current_phase) {
+                    let phaseDisplay = data.current_phase === 'day' ? 'Day' : 
+                                      data.current_phase === 'night' ? 'Night' : 
+                                      data.current_phase === 'break' ? 'Break' :
+                                      data.current_phase === 'lobby' ? 'Lobby' : data.current_phase;
+                    const phaseElement = document.getElementById('game-phase-indicator');
+                    phaseElement.textContent = phaseDisplay;
+                    
+                    // Color the break phase differently
+                    phaseElement.className = 'text-lg font-bold';
+                    if (data.current_phase === 'break') {
+                        phaseElement.classList.add('text-orange-400');
+                    } else if (data.current_phase === 'day') {
+                        phaseElement.classList.add('text-blue-400');
+                    } else if (data.current_phase === 'night') {
+                        phaseElement.classList.add('text-purple-600');
+                    } else {
+                        phaseElement.classList.add('text-blue-400');
+                    }
+                }
+                
+                if (data.day_number && data.current_phase !== 'lobby') {
+                    document.getElementById('day-number-indicator').textContent = data.day_number;
+                } else if (data.current_phase === 'lobby') {
+                    document.getElementById('day-number-indicator').textContent = '--';
+                }
+                
+                if (data.current_user && data.current_user.role) {
+                    document.getElementById('your-role-indicator').textContent = data.current_user.role === 'unassigned' ? '--' : data.current_user.role;
+                }
+                
+                if (data.current_user && typeof data.current_user.is_alive !== 'undefined') {
+                    document.getElementById('player-status-indicator').textContent = data.current_user.is_alive ? 'Alive' : 'Dead';
+                }
+                
+                // Start timer if phase end time is provided
+                if (data.phase_end_time) {
+                    startTimer(data.phase_end_time);
+                }
+                
+                // Update role interface if in an active game
+                if (data.current_user && data.current_user.role && data.current_phase && data.current_phase !== 'lobby') {
+                    updateRoleInterface(data.current_user.role, data.current_phase);
+                }
+                
+                // Load investigation results for sheriff
+                if (data.investigations) {
+                    data.investigations.forEach(inv => {
+                        updateInvestigationResults(inv.target, inv.result);
+                    });
+                }
+                
+                // Update vote counts if available
+                if (data.vote_counts) {
+                    updateVoteCounts(data.vote_counts);
+                }
+                
+                // Update alive players display to sync dead/alive button states
+                updateAlivePlayersDisplay(data.players);
+                
+                // Check if current user is admin
+                if (data.current_user && data.current_user.is_admin) {
+                    console.log('🚨 DETECTED ADMIN STATUS - showing admin controls');
+                    isAdmin = true;
+                    showAdminControls();
+                    console.log('Admin controls after showAdminControls():', document.getElementById('admin-controls'));
+                    console.log('Admin controls display style:', document.getElementById('admin-controls').style.display);
+                    showAdminMenus();
+                    updatePlayerStatus(data.players.length, true);
+                    
+                    // Show appropriate buttons based on game state
+                    if (data.game_state === 'lobby') {
+                        document.getElementById('start-game').style.display = 'inline-block';
+                        document.getElementById('restart-game').style.display = 'none';
+                        console.log('Lobby state - start button should be visible');
+                    } else if (data.game_state === 'playing' || data.game_state === 'finished') {
+                        document.getElementById('start-game').style.display = 'none';
+                        document.getElementById('restart-game').style.display = 'inline-block';
+                        console.log('Playing/finished state - restart button should be visible');
+                    }
+                    console.log('Final admin controls display:', document.getElementById('admin-controls').style.display);
+                } else {
+                    console.log('👤 NOT ADMIN - showing exit controls');
+                    // Show exit button for non-admin players
+                    document.getElementById('exit-controls').style.display = 'flex';
+                    updatePlayerStatus(data.players.length, false);
+                }
+            });
+
+            // Handle new players joining
+            socket.on('player_joined', (data) => {
+                console.log('Player joined:', data.name);
+                addPlayerToGrid(data);
+                // Update player count
+                const currentCount = document.querySelectorAll('#player-grid > div').length;
+                updatePlayerStatus(currentCount);
+            });
+
+            // Handle players entering room (different from joining game)
+            socket.on('player_entered_room', (data) => {
+                console.log('Player entered room:', data.name);
+                // You could add visual indicators here
+            });
+
+            // Handle chat messages
+            socket.on('new_message', (data) => {
+                addChatMessage(data.name, data.message, data.timestamp, data.color);
+            });
+
+            // Legacy handler - removed, handled properly below
+
+            // Handle vote updates
+            socket.on('vote_update', (data) => {
+                const playerCard = document.getElementById(`player-${data.player_name}`);
+                if (playerCard) {
+                    playerCard.querySelector('.votes').textContent = data.votes;
+                }
+            });
+
+            // Handle errors
+            socket.on('error', (data) => {
+                console.error('Server error:', data.message);
+                toast.error(data.message);
+            });
+
+            // Chat functionality
+            document.getElementById('send-chat').addEventListener('click', sendMessage);
+            document.getElementById('chat-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMessage();
+                }
+            });
+
+            // Start game button (for admin)
+            document.getElementById('start-game').addEventListener('click', () => {
+                toast.info('Are you sure you want to start the game?', {
+                    title: 'Start Game',
+                    persistent: true,
+                    action: {
+                        label: 'Start',
+                        onClick: () => {
+                            socket.emit('start_game', { code: code });
+                        }
+                    }
+                });
+            });
+            
+            // Settings button (for admin)
+            document.getElementById('settings-btn').addEventListener('click', () => {
+                showSettingsModal();
+            });
+            
+            // Restart game button (for admin)
+            document.getElementById('restart-game').addEventListener('click', () => {
+                toast.warning('This will reset all game data and return to lobby.', {
+                    title: 'Restart Game',
+                    persistent: true,
+                    action: {
+                        label: 'Restart',
+                        onClick: () => {
+                            socket.emit('restart_game', { code: code });
+                        }
+                    }
+                });
+            });
+            
+            // Close room button (for admin)
+            document.getElementById('close-room').addEventListener('click', () => {
+                toast.error('All players will be disconnected and the game will be deleted.', {
+                    title: 'Close Room',
+                    persistent: true,
+                    action: {
+                        label: 'Close',
+                        onClick: () => {
+                            socket.emit('close_room', { code: code });
+                        }
+                    }
+                });
+            });
+            
+            // Exit game button (for non-admin players)
+            document.getElementById('exit-game').addEventListener('click', () => {
+                toast.warning('Are you sure you want to exit the game?', {
+                    title: 'Exit Game',
+                    persistent: true,
+                    action: {
+                        label: 'Exit',
+                        onClick: () => {
+                            // Emit leave_game event to properly remove player from the game
+                            socket.emit('leave_game', { code: code });
+                            // Redirect will happen after server confirms or immediately
+                            setTimeout(() => {
+                                window.location.href = '/lobby';
+                            }, 500);
+                        }
+                    }
+                });
+            });
+            
+            // Settings modal handlers
+            document.getElementById('save-settings').addEventListener('click', () => {
+                saveSettings();
+            });
+            
+            document.getElementById('cancel-settings').addEventListener('click', () => {
+                hideSettingsModal();
+            });
+            
+            // Handle settings updated
+            socket.on('settings_updated', (data) => {
+                console.log('Settings updated:', data);
+                // Update local settings for display
+                currentGameSettings.min_players = data.min_players;
+                currentGameSettings.max_players = data.max_players;
+                currentGameSettings.round_time = data.round_time;
+                currentGameSettings.break_time = data.break_time;
+                currentGameSettings.is_public = data.is_public;
+                hideSettingsModal();
+                toast.success(`Settings updated! Min: ${data.min_players}, Max: ${data.max_players} players, Round: ${data.round_time}s, ${data.is_public ? 'Public' : 'Private'}`);
+            });
+            
+            // Handle room closing
+            socket.on('room_closing', (data) => {
+                toast.warning(data.message, { duration: 3000 });
+                setTimeout(() => {
+                    window.location.href = '/lobby';
+                }, data.redirect_delay || 3000);
+            });
+            
+            // Handle player leaving the game
+            socket.on('player_left', (data) => {
+                toast.info(data.message, { duration: 4000 });
+                
+                // Update the player grid with the new player list
+                if (data.updated_players) {
+                    updatePlayerGrid(data.updated_players);
+                    updatePlayerStatus(data.updated_players.length, isAdmin);
+                    
+                    // Update alive count
+                    const aliveCount = data.updated_players.filter(p => p.is_alive).length;
+                    document.getElementById('alive-count').textContent = aliveCount;
+                }
+            });
+            
+            // Handle successful leave confirmation
+            socket.on('leave_success', (data) => {
+                toast.success(data.message, { duration: 2000 });
+            });
+            
+            // Handle admin promotion
+            socket.on('admin_promoted', (data) => {
+                toast.info(data.message, { duration: 5000 });
+                isAdmin = true;
+                showAdminControls();
+                showAdminMenus();
+            });
+            
+            // Handle new admin notification
+            socket.on('new_admin', (data) => {
+                toast.info(data.message, { duration: 4000 });
+            });
+            
+            // Handle game started event
+            socket.on('game_started', (data) => {
+                toast.success(data.message, { duration: 6000 });
+                
+                // Update indicator row with proper coloring
+                const phaseElement = document.getElementById('game-phase-indicator');
+                phaseElement.textContent = data.phase;
+                phaseElement.className = 'text-lg font-bold';
+                if (data.phase === 'Day') {
+                    phaseElement.classList.add('text-blue-400');
+                } else if (data.phase === 'Night') {
+                    phaseElement.classList.add('text-purple-600');
+                } else {
+                    phaseElement.classList.add('text-blue-400');
+                }
+                
+                document.getElementById('day-number-indicator').textContent = data.day_number || 1;
+                document.getElementById('your-role-indicator').textContent = data.your_role || '--';
+                document.getElementById('player-status-indicator').textContent = 'Alive';
+                
+                // Clear any old votes immediately when game starts
+                updateVoteCounts({});
+                
+                // Update player roles in cards - show only your own role
+                const allPlayerCards = document.querySelectorAll('[id^="player-"]');
+                allPlayerCards.forEach(card => {
+                    const roleSpan = card.querySelector('.role');
+                    if (roleSpan) {
+                        roleSpan.textContent = '???'; // Hide all roles initially
+                    }
+                });
+                
+                // Show your own role
+                if (data.alive_players && data.your_role) {
+                    data.alive_players.forEach(player => {
+                        const playerId = player.name.replace(/[^a-zA-Z0-9]/g, '_');
+                        const playerCard = document.getElementById(`player-${playerId}`);
+                        if (playerCard && player.name === data.current_user_email) {
+                            playerCard.querySelector('.role').textContent = data.your_role;
+                        }
+                    });
+                }
+                
+                // Update alive players display
+                updateAlivePlayersDisplay(data.alive_players);
+                
+                // Start timer if available
+                if (data.phase_end_time) {
+                    startTimer(data.phase_end_time);
+                }
+                
+                // Show role-specific UI
+                updateRoleInterface(data.your_role, data.phase);
+                
+                // Update the alive count immediately
+                const aliveCount = data.alive_players ? data.alive_players.length : 0;
+                document.getElementById('alive-count').textContent = aliveCount;
+                
+                // Hide start game button, show restart button after game starts
+                if (isAdmin) {
+                    document.getElementById('start-game').style.display = 'none';
+                    document.getElementById('restart-game').style.display = 'inline-block';
+                    
+                    // Refresh admin menus visibility now that game has started
+                    showAdminMenus();
+                }
+            });
+            
+            // Handle personal win/loss indication
+            socket.on('personal_result', (data) => {
+                if (data.won) {
+                    toast.success(`🎉 YOU WIN! ${data.message}`, {
+                        title: '🏆 Victory!',
+                        duration: 15000,
+                        persistent: false
+                    });
+                } else {
+                    toast.error(`😞 You Lost! ${data.message}`, {
+                        title: '💀 Defeat',
+                        duration: 15000,
+                        persistent: false
+                    });
+                }
+            });
+            
+            // Handle night actions reveal toast
+            socket.on('night_actions_reveal', (data) => {
+                let message = 'Night Phase Results:\n\n';
+                if (data.mafia_votes && Object.keys(data.mafia_votes).length > 0) {
+                    message += 'Mafia Votes:\n';
+                    Object.entries(data.mafia_votes).forEach(([voter, target]) => {
+                        message += `• ${voter} voted to eliminate ${target}\n`;
+                    });
+                }
+                if (data.sheriff_investigations && data.sheriff_investigations.length > 0) {
+                    message += '\nSheriff Investigations:\n';
+                    data.sheriff_investigations.forEach(investigation => {
+                        message += `• ${investigation.sheriff} investigated ${investigation.target}: ${investigation.result}\n`;
+                    });
+                }
+                
+                toast.info(message, {
+                    title: '🌙 Night Actions Revealed',
+                    duration: 12000,
+                    persistent: false
+                });
+            });
+            
+            // Handle investigation results for Sheriff
+            socket.on('investigation_result', (data) => {
+                addChatMessage('System', data.message, Date.now());
+                updateInvestigationResults(data.target, data.result);
+                
+                // Show investigation result as toast
+                const displayName = getDisplayName(data.target);
+                const resultIcon = data.result === 'suspicious' ? '🚩' : '✅';
+                const resultColor = data.result === 'suspicious' ? 'error' : 'success';
+                const toastMessage = `${resultIcon} ${displayName} appears ${data.result.toUpperCase()}`;
+                
+                if (data.result === 'suspicious') {
+                    toast.error(toastMessage, {
+                        title: '🔍 Investigation Result',
+                        duration: 8000
+                    });
+                } else {
+                    toast.success(toastMessage, {
+                        title: '🔍 Investigation Result',
+                        duration: 8000
+                    });
+                }
+            });
+            
+            // Handle voting events
+            socket.on('vote_cast', (data) => {
+                // Update vote counts display
+                updateVoteCounts(data.vote_counts);
+                addChatMessage('System', `${data.voter} voted for ${data.target}`, Date.now());
+            });
+            
+            // Handle phase changes
+            socket.on('phase_change', (data) => {
+                const phaseElement = document.getElementById('game-phase-indicator');
+                phaseElement.textContent = data.phase;
+                
+                // Color the phase appropriately
+                phaseElement.className = 'text-lg font-bold';
+                if (data.phase === 'Break') {
+                    phaseElement.classList.add('text-orange-400');
+                } else if (data.phase === 'Day') {
+                    phaseElement.classList.add('text-blue-400');
+                } else if (data.phase === 'Night') {
+                    phaseElement.classList.add('text-purple-600');
+                } else {
+                    phaseElement.classList.add('text-blue-400');
+                }
+                
+                document.getElementById('day-number-indicator').textContent = data.day_number || 1;
+                
+                if (data.phase_end_time) {
+                    startTimer(data.phase_end_time);
+                }
+                
+                // Clear vote counts when phase changes (since votes are cleared on server)
+                updateVoteCounts({});
+                
+                // Update role interface based on new phase
+                const currentRole = document.getElementById('your-role-indicator').textContent;
+                if (currentRole && currentRole !== '--') {
+                    updateRoleInterface(currentRole, data.phase);
+                }
+                
+                addChatMessage('System', data.message, Date.now());
+            });
+            
+            // Handle player elimination
+            socket.on('player_eliminated', (data) => {
+                const playerId = data.player.replace(/[^a-zA-Z0-9]/g, '_');
+                const playerCard = document.getElementById(`player-${playerId}`);
+                if (playerCard) {
+                    playerCard.classList.add('opacity-50');
+                    playerCard.querySelector('.vote-btn').disabled = true;
+                    playerCard.querySelector('.vote-btn').textContent = 'Eliminated';
+                    playerCard.querySelector('.vote-btn').classList.add('bg-gray-600');
+                    playerCard.querySelector('.vote-btn').classList.remove('bg-red-600', 'hover:bg-red-700');
+                    
+                    // Also disable investigation button if sheriff was eliminated
+                    const investigateBtn = playerCard.querySelector('.investigate-btn');
+                    if (investigateBtn) {
+                        investigateBtn.disabled = true;
+                        investigateBtn.textContent = 'Dead';
+                        investigateBtn.classList.add('bg-gray-600');
+                        investigateBtn.classList.remove('bg-purple-600', 'hover:bg-purple-700');
+                    }
+                }
+                
+                // Check if the eliminated player is the current user and update status indicator
+                const currentUserEmail = "{{ current_user.email }}";
+                if (data.player === currentUserEmail) {
+                    document.getElementById('player-status-indicator').textContent = 'Dead';
+                    document.getElementById('player-status-indicator').className = 'text-lg font-bold text-red-600';
+                }
+                
+                const message = data.message || `${data.player} was eliminated during ${data.phase} phase.`;
+                addChatMessage('System', message, Date.now());
+                
+                // Show toast notification for elimination
+                const displayName = getDisplayName(data.player);
+                if (data.phase === 'Day') {
+                    toast.warning(`💀 ${displayName} was voted out!`, {
+                        title: '🗳️ Day Elimination',
+                        duration: 2000
+                    });
+                } else if (data.phase === 'Night') {
+                    toast.error(`💀 ${displayName} was eliminated by the mafia!`, {
+                        title: '🌙 Night Kill',
+                        duration: 2000
+                    });
+                } else {
+                    toast.info(`💀 ${displayName} was eliminated!`, {
+                        title: '⚰️ Player Eliminated',
+                        duration: 2000
+                    });
+                }
+                
+                // Update alive count immediately
+                const alivePlayerCards = document.querySelectorAll('[id^="player-"]:not(.opacity-50)');
+                document.getElementById('alive-count').textContent = alivePlayerCards.length;
+                
+                // Clear vote counts after elimination
+                updateVoteCounts({});
+            });
+            
+            // Handle game end
+            socket.on('game_ended', (data) => {
+                // Update phase indicator with proper coloring
+                const phaseElement = document.getElementById('game-phase-indicator');
+                phaseElement.textContent = 'Game Over';
+                phaseElement.className = 'text-lg font-bold text-red-400';
+                
+                document.getElementById('timer-indicator').textContent = '--:--';
+                
+                // Show final roles
+                for (const [playerEmail, role] of Object.entries(data.final_roles)) {
+                    const playerId = playerEmail.replace(/[^a-zA-Z0-9]/g, '_');
+                    const playerCard = document.getElementById(`player-${playerId}`);
+                    if (playerCard) {
+                        playerCard.querySelector('.role').textContent = role;
+                    }
+                }
+                
+                // Hide role interface when game ends
+                document.getElementById('role-info-enhanced').style.display = 'none';
+                
+                // Clear vote counts
+                updateVoteCounts({});
+                
+                // Show restart button for admin
+                if (isAdmin) {
+                    document.getElementById('start-game').style.display = 'none';
+                    document.getElementById('restart-game').style.display = 'inline-block';
+                }
+                
+                toast.info(data.message, { 
+                    title: 'Game Over!',
+                    duration: 10000
+                });
+                addChatMessage('System', data.message, Date.now());
+            });
+            
+            // Handle game status updates
+            socket.on('game_status', (data) => {
+                document.getElementById('game-phase-indicator').textContent = data.phase;
+                document.getElementById('day-number-indicator').textContent = data.day_number || '--';
+                document.getElementById('your-role-indicator').textContent = data.your_role || '--';
+                document.getElementById('player-status-indicator').textContent = data.is_alive ? 'Alive' : 'Dead';
+                
+                if (data.phase_end_time) {
+                    startTimer(data.phase_end_time);
+                }
+                
+                if (data.vote_counts) {
+                    updateVoteCounts(data.vote_counts);
+                }
+                
+                updateAlivePlayersDisplay(data.alive_players);
+            });
+            
+            // Handle timer updates from server
+            socket.on('timer_update', (data) => {
+                const minutes = Math.floor(data.time_remaining / 60);
+                const seconds = data.time_remaining % 60;
+                const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                document.getElementById('timer-indicator').textContent = timeString;
+            });
+            
+            // Handle timer reset when game is restarted
+            socket.on('timer_reset', (data) => {
+                console.log('Timer reset received:', data.message);
+                document.getElementById('timer-indicator').textContent = '--:--';
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+                // Clear any stored timer end time to prevent client-side timer from restarting
+                window.currentTimerEndTime = null;
+            });
+            
+            // Handle game restart
+            socket.on('game_restarted', (data) => {
+                console.log('Game restarted event received');
+                toast.success(data.message);
+                
+                // IMMEDIATELY clear and stop all timers
+                document.getElementById('timer-indicator').textContent = '--:--';
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+                window.currentTimerEndTime = null;
+                
+                // Reset UI to lobby state
+                const phaseElement = document.getElementById('game-phase-indicator');
+                phaseElement.textContent = 'Lobby';
+                phaseElement.className = 'text-lg font-bold text-blue-400'; // Reset color
+                document.getElementById('day-number-indicator').textContent = '--';
+                document.getElementById('your-role-indicator').textContent = '--';
+                document.getElementById('player-status-indicator').textContent = 'Alive';
+                document.getElementById('player-status-indicator').className = 'text-lg font-bold text-green-600';
+                
+                // IMMEDIATELY hide role actions section
+                document.getElementById('role-info-enhanced').style.display = 'none';
+                document.getElementById('investigation-results-enhanced').style.display = 'none';
+                document.getElementById('investigation-list-enhanced').innerHTML = '';
+                
+                // FORCE admin controls to proper state regardless of current state
+                const adminControls = document.getElementById('admin-controls');
+                const exitControls = document.getElementById('exit-controls');
+                
+                if (isAdmin) {
+                    // Show admin controls, hide exit controls
+                    adminControls.style.display = 'flex';
+                    exitControls.style.display = 'none';
+                    
+                    // Show Start Game, hide Restart Game
+                    document.getElementById('start-game').style.display = 'inline-block';
+                    document.getElementById('restart-game').style.display = 'none';
+                } else {
+                    // Show exit controls, hide admin controls
+                    adminControls.style.display = 'none';
+                    exitControls.style.display = 'flex';
+                }
+                
+                // Reset player cards to alive state
+                const playerCards = document.querySelectorAll('[id^="player-"]');
+                playerCards.forEach(card => {
+                    // Reset to alive appearance
+                    card.classList.remove('opacity-50');
+                    
+                    const button = card.querySelector('.vote-btn');
+                    if (button) {
+                        button.disabled = false;
+                        button.textContent = 'Vote';
+                        button.classList.remove('bg-gray-600');
+                        button.classList.add('bg-red-600', 'hover:bg-red-700');
+                    }
+                    
+                    // Reset investigation buttons
+                    const investigateBtn = card.querySelector('.investigate-btn');
+                    if (investigateBtn) {
+                        investigateBtn.style.display = 'none';
+                        investigateBtn.disabled = false;
+                        investigateBtn.textContent = '🔍 Investigate';
+                        investigateBtn.classList.remove('bg-gray-600');
+                        investigateBtn.classList.add('bg-purple-600', 'hover:bg-purple-700');
+                    }
+                });
+                
+                // Clear vote counts and reset alive count
+                updateVoteCounts({});
+                const totalPlayerCards = document.querySelectorAll('[id^="player-"]').length;
+                document.getElementById('alive-count').textContent = totalPlayerCards;
+                
+                console.log('Game restart UI reset complete');
+            });
+            
+            // Handle player kicked
+            socket.on('player_kicked', (data) => {
+                toast.warning(data.message, { duration: 3000 });
+                setTimeout(() => {
+                    window.location.href = '/lobby';
+                }, data.redirect_delay || 3000);
+            });
+            
+            // Handle player banned
+            socket.on('player_banned', (data) => {
+                toast.error(data.message, { duration: 3000 });
+                setTimeout(() => {
+                    window.location.href = '/lobby';
+                }, data.redirect_delay || 3000);
+            });
+            
+            // Handle player removed (kicked/banned)
+            socket.on('player_removed', (data) => {
+                const playerId = data.player.replace(/[^a-zA-Z0-9]/g, '_');
+                const playerCard = document.getElementById(`player-${playerId}`);
+                if (playerCard) {
+                    playerCard.remove();
+                }
+                
+                addChatMessage('System', data.message, Date.now());
+                toast.info(`${getDisplayName(data.player)} was ${data.action} from the game.`);
+                
+                // Update player count
+                const currentCount = document.querySelectorAll('#player-grid > div').length;
+                updatePlayerStatus(currentCount);
+            });
+
+            // Helper functions
+            function updatePlayerGrid(players) {
+                const playerGrid = document.getElementById('player-grid');
+                playerGrid.innerHTML = ''; // Clear existing players
+                
+                players.forEach(player => {
+                    addPlayerToGrid(player);
+                });
+            }
+
+            function addPlayerToGrid(player) {
+                const playerGrid = document.getElementById('player-grid');
+                
+                // Use full_email for ID generation if available, fallback to name for backward compatibility
+                const playerEmail = player.full_email || player.name;
+                const displayName = player.name; // The display name is now already processed by backend
+                
+                // Check if player already exists
+                if (document.getElementById(`player-${playerEmail.replace(/[^a-zA-Z0-9]/g, '_')}`)) {
+                    return;
+                }
+                
+                const playerCard = document.createElement('div');
+                const playerId = playerEmail.replace(/[^a-zA-Z0-9]/g, '_');
+                playerCard.id = `player-${playerId}`;
+                playerCard.className = 'p-4 bg-gray-800 rounded-lg shadow-md relative';
+                
+                const adminBadge = player.is_admin ? ' <span class="text-xs bg-yellow-600 px-1 rounded">ADMIN</span>' : '';
+                const playerColor = player.color || '#ffffff'; // Use player's color or white as fallback
+                
+                playerCard.innerHTML = `
+                    <!-- Admin Three-dots menu -->
+                    <div class="admin-menu absolute top-2 right-2" style="display: none;">
+                        <button class="menu-toggle p-1 rounded hover:bg-gray-700 text-gray-400 hover:text-white" data-player="${playerEmail}">
+                            ⋯
+                        </button>
+                        <div class="menu-dropdown absolute right-0 top-8 bg-gray-700 rounded shadow-lg z-10 min-w-28" style="display: none;">
+                            <button class="kick-player w-full text-left px-3 py-2 text-sm hover:bg-gray-600 text-yellow-400" data-player="${playerEmail}">🚫 Kick</button>
+                            <button class="ban-player w-full text-left px-3 py-2 text-sm hover:bg-gray-600 text-red-400" data-player="${playerEmail}">🔨 Ban</button>
+                        </div>
+                    </div>
+                    
+                    <h3 class="player-name text-lg font-bold mb-2 pr-8" title="${playerEmail}" style="color: ${playerColor}">${displayName}${adminBadge}</h3>
+                    <p>Role: <span class="role">???</span></p>
+                    <p>Votes: <span class="votes">0</span></p>
+                    <button class="vote-btn w-full px-4 py-2 mt-2 font-bold text-white bg-red-600 rounded-md hover:bg-red-700 mb-1" data-player="${playerEmail}">Vote</button>
+                    <button class="investigate-btn w-full px-4 py-2 font-bold text-white bg-purple-600 rounded-md hover:bg-purple-700 text-sm" data-player="${playerEmail}" style="display: none;">🔍 Investigate</button>
+                `;
+                
+                playerGrid.appendChild(playerCard);
+                addVoteButtonListener(playerCard.querySelector('.vote-btn'));
+                
+                // If admin, refresh the admin menus to include this new player card
+                if (isAdmin) {
+                    setTimeout(() => showAdminMenus(), 100);
+                }
+            }
+
+            function addChatMessage(name, message, timestamp, color = null) {
+                const chatBox = document.getElementById('chat-box');
+                const messageElement = document.createElement('div');
+                messageElement.className = 'mb-2 p-2 bg-gray-700 rounded';
+                
+                const time = new Date(timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                
+                // Use the provided color or fallback to default blue for system messages
+                const nameColor = color ? color : (name === 'System' ? '#3b82f6' : '#60a5fa');
+                
+                messageElement.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <strong style="color: ${nameColor}">${name}:</strong>
+                            <span class="text-white">${message}</span>
+                        </div>
+                        <span class="text-xs text-gray-400">${time}</span>
+                    </div>
+                `;
+                
+                chatBox.appendChild(messageElement);
+                chatBox.scrollTop = chatBox.scrollHeight;
+                
+                // Also add to mobile chat if it's open
+                const mobileChat = document.getElementById('mobile-chat-box');
+                const mobileChatPanel = document.getElementById('mobile-chat-panel');
+                if (mobileChat && mobileChatPanel.style.display === 'block') {
+                    const mobileMessageElement = messageElement.cloneNode(true);
+                    mobileChat.appendChild(mobileMessageElement);
+                    mobileChat.scrollTop = mobileChat.scrollHeight;
+                }
+            }
+
+            function sendMessage() {
+                const chatInput = document.getElementById('chat-input');
+                const message = chatInput.value.trim();
+                if (message) {
+                    socket.emit('send_message', { code: code, message: message });
+                    chatInput.value = '';
+                }
+            }
+
+            function showAdminControls() {
+                const adminControls = document.getElementById('admin-controls');
+                console.log('🔧 showAdminControls called');
+                console.log('Admin controls element:', adminControls);
+                console.log('Current display style:', adminControls.style.display);
+                console.log('Computed style display:', window.getComputedStyle(adminControls).display);
+                
+                adminControls.style.display = 'flex';
+                adminControls.style.visibility = 'visible';
+                
+                console.log('After setting display to flex:');
+                console.log('Style display:', adminControls.style.display);
+                console.log('Computed style display:', window.getComputedStyle(adminControls).display);
+                console.log('Element visibility:', adminControls.style.visibility);
+                console.log('Element offsetHeight:', adminControls.offsetHeight);
+                console.log('Element offsetWidth:', adminControls.offsetWidth);
+            }
+
+            function updatePlayerStatus(playerCount) {
+                document.getElementById('player-status').textContent = `Players: ${playerCount}`;
+            }
+
+            function addVoteButtonListener(button) {
+                button.addEventListener('click', (e) => {
+                    const playerName = e.target.dataset.player;
+                    socket.emit('cast_vote', { code: code, target: playerName });
+                });
+            }
+            
+            function updateVoteCounts(voteCounts) {
+                const voteListEnhanced = document.getElementById('vote-list-enhanced');
+                const totalVotesEl = document.getElementById('total-votes');
+                const aliveCountEl = document.getElementById('alive-count');
+                
+                voteListEnhanced.innerHTML = '';
+                
+                if (Object.keys(voteCounts).length === 0) {
+                    voteListEnhanced.innerHTML = '<p class="text-sm text-gray-400">No votes cast</p>';
+                    totalVotesEl.textContent = '0';
+                    return;
+                }
+                
+                let totalVotes = 0;
+                const sortedVotes = Object.entries(voteCounts).sort((a, b) => b[1] - a[1]);
+                
+                for (const [playerName, voteCount] of sortedVotes) {
+                    totalVotes += voteCount;
+                    const voteItem = document.createElement('div');
+                    voteItem.className = 'flex justify-between items-center p-2 bg-gray-800 rounded';
+                    
+                    // Create progress bar for vote visualization
+                    const maxVotes = Math.max(...Object.values(voteCounts));
+                    const percentage = maxVotes > 0 ? (voteCount / maxVotes) * 100 : 0;
+                    
+                    voteItem.innerHTML = `
+                        <div class="flex-1">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="font-medium text-white">${getDisplayName(playerName)}</span>
+                                <span class="text-red-400 font-bold">${voteCount} vote${voteCount === 1 ? '' : 's'}</span>
+                            </div>
+                            <div class="w-full bg-gray-700 rounded-full h-2">
+                                <div class="bg-red-500 h-2 rounded-full transition-all duration-300" style="width: ${percentage}%"></div>
+                            </div>
+                        </div>
+                    `;
+                    voteListEnhanced.appendChild(voteItem);
+                }
+                
+                totalVotesEl.textContent = totalVotes;
+                
+                // Update alive count
+                const alivePlayerCards = document.querySelectorAll('[id^="player-"]:not(.opacity-50)');
+                aliveCountEl.textContent = alivePlayerCards.length;
+            }
+            
+            function updateAlivePlayersDisplay(alivePlayers) {
+                const playerGrid = document.getElementById('player-grid');
+                const playerCards = playerGrid.querySelectorAll('[id^="player-"]');
+                
+                console.log('🔄 Updating alive players display...');
+                console.log('Alive players:', alivePlayers);
+                
+                // Comprehensive dead player handling based on server data
+                if (alivePlayers && alivePlayers.length > 0) {
+                    // Create a map of alive player names for efficient lookup
+                    const alivePlayerMap = new Map();
+                    alivePlayers.forEach(player => {
+                        const normalizedName = player.name.replace(/[^a-zA-Z0-9]/g, '_');
+                        alivePlayerMap.set(normalizedName, player);
+                    });
+                    
+                    console.log('Alive player map:', alivePlayerMap);
+                    
+                    playerCards.forEach(card => {
+                        const playerId = card.id.replace('player-', '');
+                        const voteButton = card.querySelector('.vote-btn');
+                        const investigateButton = card.querySelector('.investigate-btn');
+                        
+                        console.log(`Processing player card: ${playerId}`);
+                        
+                        if (alivePlayerMap.has(playerId)) {
+                            // 🟢 ALIVE PLAYER RESTORATION
+                            console.log(`Player ${playerId} is ALIVE - restoring to active state`);
+                            
+                            // Remove dead player visual effects
+                            card.classList.remove('opacity-50');
+                            
+                            // Restore vote button to active state
+                            if (voteButton) {
+                                voteButton.disabled = false;
+                                voteButton.textContent = 'Vote';
+                                // Remove all possible button states and add active red styling
+                                voteButton.classList.remove('bg-gray-600', 'bg-gray-500', 'cursor-not-allowed');
+                                voteButton.classList.add('bg-red-600', 'hover:bg-red-700', 'cursor-pointer');
+                                voteButton.style.pointerEvents = 'auto';
+                            }
+                            
+                            // Restore investigate button to active state if it exists
+                            if (investigateButton) {
+                                investigateButton.disabled = false;
+                                investigateButton.textContent = '🔍 Investigate';
+                                // Remove all possible button states and add active purple styling
+                                investigateButton.classList.remove('bg-gray-600', 'bg-gray-500', 'cursor-not-allowed');
+                                investigateButton.classList.add('bg-purple-600', 'hover:bg-purple-700', 'cursor-pointer');
+                                investigateButton.style.pointerEvents = 'auto';
+                            }
+                            
+                        } else {
+                            // 💀 DEAD PLAYER COMPREHENSIVE HANDLING
+                            console.log(`Player ${playerId} is DEAD - applying eliminated state`);
+                            
+                            // Add visual effect to gray out the entire card
+                            card.classList.add('opacity-50');
+                            
+                            // Disable and style vote button for eliminated state
+                            if (voteButton) {
+                                voteButton.disabled = true;
+                                voteButton.textContent = 'Eliminated';
+                                // Remove all active styling and add gray disabled styling
+                                voteButton.classList.remove('bg-red-600', 'hover:bg-red-700', 'bg-purple-600', 'hover:bg-purple-700');
+                                voteButton.classList.add('bg-gray-600', 'cursor-not-allowed');
+                                voteButton.style.pointerEvents = 'none';
+                            }
+                            
+                            // Disable and style investigate button for eliminated state
+                            if (investigateButton) {
+                                investigateButton.disabled = true;
+                                investigateButton.textContent = 'Dead';
+                                // Remove all active styling and add gray disabled styling
+                                investigateButton.classList.remove('bg-purple-600', 'hover:bg-purple-700', 'bg-red-600', 'hover:bg-red-700');
+                                investigateButton.classList.add('bg-gray-600', 'cursor-not-allowed');
+                                investigateButton.style.pointerEvents = 'none';
+                            }
+                        }
+                    });
+                    
+                    // Update alive count display
+                    const aliveCount = alivePlayers.length;
+                    const aliveCountEl = document.getElementById('alive-count');
+                    if (aliveCountEl) {
+                        aliveCountEl.textContent = aliveCount;
+                        console.log(`Updated alive count display: ${aliveCount}`);
+                    }
+                    
+                } else {
+                    // Fallback: if no alive players data, assume all are alive (lobby state)
+                    console.log('No alive players data - assuming lobby state, restoring all players');
+                    
+                    playerCards.forEach(card => {
+                        const voteButton = card.querySelector('.vote-btn');
+                        const investigateButton = card.querySelector('.investigate-btn');
+                        
+                        // Restore all players to alive state
+                        card.classList.remove('opacity-50');
+                        
+                        if (voteButton) {
+                            voteButton.disabled = false;
+                            voteButton.textContent = 'Vote';
+                            voteButton.classList.remove('bg-gray-600', 'cursor-not-allowed');
+                            voteButton.classList.add('bg-red-600', 'hover:bg-red-700');
+                            voteButton.style.pointerEvents = 'auto';
+                        }
+                        
+                        if (investigateButton) {
+                            investigateButton.disabled = false;
+                            investigateButton.textContent = '🔍 Investigate';
+                            investigateButton.classList.remove('bg-gray-600', 'cursor-not-allowed');
+                            investigateButton.classList.add('bg-purple-600', 'hover:bg-purple-700');
+                            investigateButton.style.pointerEvents = 'auto';
+                            // Hide investigate buttons by default (they'll be shown based on role/phase)
+                            investigateButton.style.display = 'none';
+                        }
+                    });
+                }
+                
+                console.log('✅ Alive players display update complete');
+            }
+            
+            let timerInterval;
+            
+            function startTimer(endTime) {
+                // Don't start timer if it was explicitly reset
+                if (window.currentTimerEndTime === null) {
+                    console.log('Timer start blocked - timer was reset');
+                    return;
+                }
+                
+                // Store the end time to track this timer
+                window.currentTimerEndTime = endTime;
+                
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                }
+                
+                timerInterval = setInterval(() => {
+                    // Check if timer was reset while running
+                    if (window.currentTimerEndTime === null) {
+                        clearInterval(timerInterval);
+                        return;
+                    }
+                    
+                    const now = Date.now();
+                    const timeLeft = endTime - now;
+                    
+                    if (timeLeft <= 0) {
+                        document.getElementById('timer-indicator').textContent = '00:00';
+                        clearInterval(timerInterval);
+                        return;
+                    }
+                    
+                    const minutes = Math.floor(timeLeft / 60000);
+                    const seconds = Math.floor((timeLeft % 60000) / 1000);
+                    
+                    const timeString = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                    document.getElementById('timer-indicator').textContent = timeString;
+                }, 1000);
+            }
+
+            function getCurrentUserEmail() {
+                // This is a placeholder - in a real app, you'd decode the JWT or get it from server
+                // For now, we'll rely on the server to identify the current user
+                return null;
+            }
+            
+            function showAdminMenus() {
+                // Get current user email from server data
+                const currentUserEmail = "{{ current_user.email }}" || null;
+                
+                // Show three-dots menus for non-admin players
+                document.querySelectorAll('.admin-menu').forEach(menu => {
+                    const playerName = menu.querySelector('.menu-toggle').dataset.player;
+                    // Don't show menu for admin's own card to prevent self-kick
+                    if (playerName !== currentUserEmail) {
+                        menu.style.display = 'block';
+                    } else {
+                        menu.style.display = 'none';
+                    }
+                });
+                
+                // Remove old event listeners to prevent duplicates
+                document.querySelectorAll('.menu-toggle').forEach(toggle => {
+                    const newToggle = toggle.cloneNode(true);
+                    toggle.parentNode.replaceChild(newToggle, toggle);
+                });
+                
+                // Add event listeners for menu toggles with better mobile support
+                document.querySelectorAll('.menu-toggle').forEach(toggle => {
+                    const clickHandler = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const dropdown = e.target.closest('.menu-toggle').nextElementSibling;
+                        
+                        // Hide all other dropdowns
+                        document.querySelectorAll('.menu-dropdown').forEach(d => {
+                            if (d !== dropdown) d.style.display = 'none';
+                        });
+                        
+                        // Toggle current dropdown
+                        if (dropdown.style.display === 'block') {
+                            dropdown.style.display = 'none';
+                        } else {
+                            dropdown.style.display = 'block';
+                        }
+                    };
+                    
+                    toggle.addEventListener('click', clickHandler);
+                    toggle.addEventListener('touchend', clickHandler);
+                });
+                
+                // Remove old event listeners for action buttons
+                document.querySelectorAll('.kick-player, .ban-player').forEach(btn => {
+                    const newBtn = btn.cloneNode(true);
+                    btn.parentNode.replaceChild(newBtn, btn);
+                });
+                
+                // Add event listeners for kick buttons
+                document.querySelectorAll('.kick-player').forEach(btn => {
+                    const clickHandler = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const playerName = e.target.dataset.player;
+                        kickPlayer(playerName);
+                        // Hide dropdown
+                        e.target.closest('.menu-dropdown').style.display = 'none';
+                    };
+                    
+                    btn.addEventListener('click', clickHandler);
+                    btn.addEventListener('touchend', clickHandler);
+                });
+                
+                // Add event listeners for ban buttons
+                document.querySelectorAll('.ban-player').forEach(btn => {
+                    const clickHandler = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const playerName = e.target.dataset.player;
+                        banPlayer(playerName);
+                        // Hide dropdown
+                        e.target.closest('.menu-dropdown').style.display = 'none';
+                    };
+                    
+                    btn.addEventListener('click', clickHandler);
+                    btn.addEventListener('touchend', clickHandler);
+                });
+                
+                // Hide dropdowns when clicking elsewhere
+                const hideDropdowns = () => {
+                    document.querySelectorAll('.menu-dropdown').forEach(d => {
+                        d.style.display = 'none';
+                    });
+                };
+                
+                document.removeEventListener('click', hideDropdowns);
+                document.removeEventListener('touchstart', hideDropdowns);
+                document.addEventListener('click', hideDropdowns);
+                document.addEventListener('touchstart', hideDropdowns);
+            }
+            
+            function kickPlayer(playerName) {
+                toast.warning(`Kick ${getDisplayName(playerName)} from the game?`, {
+                    title: 'Kick Player',
+                    persistent: true,
+                    action: {
+                        label: 'Kick',
+                        onClick: () => {
+                            socket.emit('kick_player', { code: code, target_email: playerName });
+                        }
+                    }
+                });
+            }
+            
+            function banPlayer(playerName) {
+                toast.error(`Ban ${getDisplayName(playerName)} from this game? They won't be able to rejoin.`, {
+                    title: 'Ban Player',
+                    persistent: true,
+                    action: {
+                        label: 'Ban',
+                        onClick: () => {
+                            socket.emit('ban_player', { code: code, target_email: playerName });
+                        }
+                    }
+                });
+            }
+            
+            function showSettingsModal() {
+                // Set current values from stored settings
+                document.getElementById('modal-min-players').value = currentGameSettings.min_players;
+                document.getElementById('modal-max-players').value = currentGameSettings.max_players;
+                document.getElementById('modal-round-time').value = currentGameSettings.round_time;
+                document.getElementById('modal-break-time').value = currentGameSettings.break_time;
+                
+                // Set room visibility radio buttons
+                if (currentGameSettings.is_public) {
+                    document.getElementById('modal-public-room').checked = true;
+                } else {
+                    document.getElementById('modal-private-room').checked = true;
+                }
+                
+                document.getElementById('settings-modal').style.display = 'flex';
+            }
+            
+            function hideSettingsModal() {
+                document.getElementById('settings-modal').style.display = 'none';
+            }
+            
+            function saveSettings() {
+                const minPlayers = document.getElementById('modal-min-players').value;
+                const maxPlayers = document.getElementById('modal-max-players').value;
+                const roundTime = document.getElementById('modal-round-time').value;
+                const breakTime = document.getElementById('modal-break-time').value;
+                const isPublic = document.querySelector('input[name="modal-room-visibility"]:checked').value === 'true';
+                
+                if (!minPlayers || !maxPlayers || !roundTime || !breakTime) {
+                    toast.error('Please fill in all fields.');
+                    return;
+                }
+                
+                if (parseInt(minPlayers) < 3) {
+                    toast.error('Minimum players must be at least 3.');
+                    return;
+                }
+                
+                if (parseInt(maxPlayers) < 4) {
+                    toast.error('Maximum players must be at least 4.');
+                    return;
+                }
+                
+                if (parseInt(maxPlayers) < parseInt(minPlayers)) {
+                    toast.error('Maximum players must be greater than or equal to minimum players.');
+                    return;
+                }
+                
+                if (parseInt(roundTime) < 30) {
+                    toast.error('Round time must be at least 30 seconds.');
+                    return;
+                }
+                
+                if (parseInt(breakTime) < 5) {
+                    toast.error('Break time must be at least 5 seconds.');
+                    return;
+                }
+                
+                socket.emit('update_settings', {
+                    code: code,
+                    min_players: minPlayers,
+                    max_players: maxPlayers,
+                    round_time: roundTime,
+                    break_time: breakTime,
+                    is_public: isPublic
+                });
+            }
+            
+            function updateRoleInterface(role, phase) {
+                const roleInfoEnhanced = document.getElementById('role-info-enhanced');
+                const roleActionsEnhanced = document.getElementById('role-actions-enhanced');
+                
+                // First, hide/show investigation buttons on player cards based on role and phase
+                const investigationButtons = document.querySelectorAll('.investigate-btn');
+                const currentUserEmail = "{{ current_user.email }}";
+                
+                investigationButtons.forEach(btn => {
+                    const playerName = btn.dataset.player;
+                    // Show investigation buttons only if user is sheriff, it's night phase, and it's not their own card
+                    if (role === 'sheriff' && phase === 'Night' && playerName !== currentUserEmail) {
+                        // Only show for alive players
+                        const playerCard = btn.closest('[id^="player-"]');
+                        if (playerCard && !playerCard.classList.contains('opacity-50')) {
+                            btn.style.display = 'block';
+                        } else {
+                            btn.style.display = 'none';
+                        }
+                    } else {
+                        btn.style.display = 'none';
+                    }
+                });
+                
+                // Add event listeners for investigation buttons if not already added
+                investigationButtons.forEach(btn => {
+                    if (!btn.hasAttribute('data-listener-added')) {
+                        btn.addEventListener('click', (e) => {
+                            const playerName = e.target.dataset.player;
+                            socket.emit('investigate', { code: code, target: playerName });
+                            e.target.disabled = true;
+                            e.target.textContent = '⏳ Investigating...';
+                            e.target.classList.add('bg-gray-600');
+                            e.target.classList.remove('bg-purple-600', 'hover:bg-purple-700');
+                        });
+                        btn.setAttribute('data-listener-added', 'true');
+                    }
+                });
+                
+                if (role === 'sheriff' && phase === 'Night') {
+                    roleInfoEnhanced.style.display = 'block';
+                    roleActionsEnhanced.innerHTML = `
+                        <div class="bg-purple-900 bg-opacity-50 rounded p-3 mb-3">
+                            <p class="text-sm text-purple-300 mb-2">🔍 <strong>Sheriff Night Action:</strong></p>
+                            <p class="text-xs text-gray-300">You can investigate one player per night using the purple "Investigate" buttons on player cards.</p>
+                        </div>
+                    `;
+                } else if (role === 'mafia' && phase === 'Night') {
+                    roleInfoEnhanced.style.display = 'block';
+                    roleActionsEnhanced.innerHTML = `
+                        <div class="bg-red-900 bg-opacity-50 rounded p-3">
+                            <p class="text-sm text-red-300 mb-2">🗡️ <strong>Mafia Night Action:</strong></p>
+                            <p class="text-xs text-gray-300">Vote to eliminate a player during the night phase. Coordinate with other mafia members.</p>
+                        </div>
+                    `;
+                } else if (phase === 'Day') {
+                    roleInfoEnhanced.style.display = 'block';
+                    if (role === 'citizen') {
+                        roleActionsEnhanced.innerHTML = `
+                            <div class="bg-blue-900 bg-opacity-50 rounded p-3">
+                                <p class="text-sm text-blue-300 mb-2">👥 <strong>Citizen Day Action:</strong></p>
+                                <p class="text-xs text-gray-300">Vote to eliminate suspected mafia members during the day. Use logic and discussion to find the mafia!</p>
+                            </div>
+                        `;
+                    } else if (role === 'sheriff') {
+                        roleActionsEnhanced.innerHTML = `
+                            <div class="bg-blue-900 bg-opacity-50 rounded p-3">
+                                <p class="text-sm text-blue-300 mb-2">🏛️ <strong>Sheriff Day Action:</strong></p>
+                                <p class="text-xs text-gray-300">Vote during the day and investigate at night. Use your investigation results wisely to guide the town!</p>
+                            </div>
+                        `;
+                    } else if (role === 'mafia') {
+                        roleActionsEnhanced.innerHTML = `
+                            <div class="bg-blue-900 bg-opacity-50 rounded p-3">
+                                <p class="text-sm text-blue-300 mb-2">🎭 <strong>Mafia Day Action:</strong></p>
+                                <p class="text-xs text-gray-300">Blend in during the day and vote strategically. Don't let the town discover your true identity!</p>
+                            </div>
+                        `;
+                    }
+                } else {
+                    roleInfoEnhanced.style.display = 'none';
+                }
+            }
+            
+            function updateInvestigationResults(target, result) {
+                const investigationResultsEnhanced = document.getElementById('investigation-results-enhanced');
+                const investigationListEnhanced = document.getElementById('investigation-list-enhanced');
+                
+                investigationResultsEnhanced.style.display = 'block';
+                
+                const resultItem = document.createElement('div');
+                resultItem.className = 'flex justify-between items-center p-2 bg-gray-800 rounded text-sm';
+                const resultIcon = result === 'suspicious' ? '🚩' : '✅';
+                const resultColor = result === 'suspicious' ? 'text-red-400' : 'text-green-400';
+                
+                resultItem.innerHTML = `
+                    <span class="font-medium text-white">${resultIcon} ${getDisplayName(target)}</span>
+                    <span class="${resultColor} font-bold uppercase">${result}</span>
+                `;
+                investigationListEnhanced.appendChild(resultItem);
+            }
+        });
+    </script>
+</body>
+</html>
